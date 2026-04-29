@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Network Cell Analyzer — Admin</title>
+    <meta http-equiv="refresh" content="10">
+    <style>
+        :root {
+            --bg: #0b0d12;
+            --card: #161a22;
+            --border: #232938;
+            --text: #e6e8ee;
+            --muted: #8b93a7;
+            --accent: #6aa9ff;
+            --good: #4ade80;
+            --bad: #ef4444;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+        }
+        body { margin: 0; background: var(--bg); color: var(--text); padding: 32px; }
+        h1 { font-size: 22px; margin: 0 0 4px; }
+        .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+        .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+        .stat-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+        .stat-value { font-size: 24px; margin-top: 8px; font-weight: 600; }
+        table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+        th { background: #1c2230; color: var(--muted); font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; }
+        tr:last-child td { border-bottom: 0; }
+        .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .pill.online { background: rgba(74, 222, 128, 0.15); color: var(--good); }
+        .pill.offline { background: rgba(239, 68, 68, 0.15); color: var(--bad); }
+        code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+    </style>
+</head>
+<body>
+    <h1>Network Cell Analyzer — Admin</h1>
+    <div class="sub">Auto-refresh every 10 s. Generated {{ generated_at }}.</div>
+
+    <div class="grid">
+        <div class="stat">
+            <div class="stat-label">Online devices</div>
+            <div class="stat-value">{{ online_count }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Registered devices</div>
+            <div class="stat-value">{{ total_devices }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Total samples</div>
+            <div class="stat-value">{{ total_samples }}</div>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>User</th>
+                <th>Android ID</th>
+                <th>MAC</th>
+                <th>IP</th>
+                <th>First seen</th>
+                <th>Last seen</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in devices %}
+            <tr>
+                <td>{{ d.id }}</td>
+                <td>{{ d.username }}</td>
+                <td><code>{{ d.android_id }}</code></td>
+                <td><code>{{ d.mac }}</code></td>
+                <td><code>{{ d.ip }}</code></td>
+                <td>{{ d.first_seen }}</td>
+                <td>{{ d.last_seen }}</td>
+                <td>
+                    {% if d.online %}<span class="pill online">online</span>
+                    {% else %}<span class="pill offline">offline</span>{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" style="text-align:center; color: var(--muted); padding: 32px;">No devices yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

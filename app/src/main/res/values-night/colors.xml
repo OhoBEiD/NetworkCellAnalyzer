@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark theme — mirror values/colors.xml so night mode is identical. -->
+<resources>
+    <color name="bg_primary">#FF0A1730</color>
+    <color name="surface_card">#FF152A4A</color>
+    <color name="status_bar">#FF0A1730</color>
+
+    <color name="primary_blue">#FF3B7BFF</color>
+    <color name="primary_blue_dark">#FF1E5BD9</color>
+    <color name="primary_blue_soft">#FF1A2D52</color>
+
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#FFB8C7DF</color>
+    <color name="text_muted">#FF7A93B8</color>
+
+    <color name="divider">#FF1F3257</color>
+
+    <color name="panel_elevated">#FF1F3D6E</color>
+    <color name="bg_gradient_top">#FF1A325F</color>
+    <color name="bg_gradient_bottom">#FF0A1730</color>
+
+    <color name="success">#FF22C55E</color>
+    <color name="warning">#FFF59E0B</color>
+    <color name="danger">#FFEF4444</color>
+
+    <color name="pill_5g">#FF8B5CF6</color>
+    <color name="pill_4g">#FF2A6BFF</color>
+    <color name="pill_3g">#FFF59E0B</color>
+    <color name="pill_2g">#FFEF4444</color>
+    <color name="pill_unknown">#FF9AA3B5</color>
+
+    <color name="bg_card">#FF152A4A</color>
+    <color name="accent">#FF3B7BFF</color>
+    <color name="dock_bg">#FF152A4A</color>
+</resources>
