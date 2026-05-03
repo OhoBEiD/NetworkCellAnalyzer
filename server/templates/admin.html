@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <title>Network Cell Analyzer — Admin</title>
     <meta http-equiv="refresh" content="10">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <style>
         :root {
             --bg: #0b0d12;
@@ -18,19 +19,35 @@
         }
         body { margin: 0; background: var(--bg); color: var(--text); padding: 32px; }
         h1 { font-size: 22px; margin: 0 0 4px; }
+        h2 { font-size: 14px; color: var(--muted); margin: 32px 0 12px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 500; }
         .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
         .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
         .stat-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
         .stat-value { font-size: 24px; margin-top: 8px; font-weight: 600; }
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+        .panel-title { color: var(--text); font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+        .chart-wrap { position: relative; height: 240px; }
+        .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+        .row:last-child { border-bottom: 0; }
+        .row .key { color: var(--text); }
+        .row .val { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+        .row .sub-val { color: var(--muted); font-size: 11px; margin-left: 8px; }
+        .empty { color: var(--muted); font-size: 12px; padding: 8px 0; text-align: center; }
         table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
         th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
         th { background: #1c2230; color: var(--muted); font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; }
         tr:last-child td { border-bottom: 0; }
+        tr.clickable { cursor: pointer; transition: background 0.15s; }
+        tr.clickable:hover { background: #1c2230; }
         .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
         .pill.online { background: rgba(74, 222, 128, 0.15); color: var(--good); }
         .pill.offline { background: rgba(239, 68, 68, 0.15); color: var(--bad); }
         code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .user-link { font-weight: 600; }
     </style>
 </head>
 <body>
@@ -52,6 +69,42 @@
         </div>
     </div>
 
+    <h2>Fleet Analytics — last 7 days</h2>
+    <div class="stats-grid">
+        <div class="panel">
+            <div class="panel-title">Connectivity by Operator</div>
+            {% if by_operator %}
+            <div class="chart-wrap"><canvas id="chartOperator"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+        <div class="panel">
+            <div class="panel-title">Connectivity by Network Type</div>
+            {% if by_network %}
+            <div class="chart-wrap"><canvas id="chartNetwork"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+        <div class="panel">
+            <div class="panel-title">Avg Signal by Network Type (dBm)</div>
+            {% if avg_signal %}
+            <div class="chart-wrap"><canvas id="chartSignal"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+        <div class="panel">
+            <div class="panel-title">Avg SINR by Network Type (dB)</div>
+            {% if avg_sinr %}
+            <div class="chart-wrap"><canvas id="chartSinr"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+    </div>
+
+    <h2>Per-Device Comparison</h2>
+    <div class="panel" style="margin-bottom: 24px;">
+        {% if per_device %}
+        <div class="chart-wrap" style="height: {{ 60 + (per_device|length * 30) }}px;"><canvas id="chartPerDevice"></canvas></div>
+        {% else %}<div class="empty">no data</div>{% endif %}
+    </div>
+
+    <h2>Devices — click a row for full user breakdown</h2>
     <table>
         <thead>
             <tr>
@@ -67,9 +120,9 @@
         </thead>
         <tbody>
             {% for d in devices %}
-            <tr>
+            <tr class="clickable" onclick="window.location.href='/admin/user/{{ d.username }}'">
                 <td>{{ d.id }}</td>
-                <td>{{ d.username }}</td>
+                <td><a href="/admin/user/{{ d.username }}" class="user-link">{{ d.username }}</a></td>
                 <td><code>{{ d.android_id }}</code></td>
                 <td><code>{{ d.mac }}</code></td>
                 <td><code>{{ d.ip }}</code></td>
@@ -85,5 +138,81 @@
             {% endfor %}
         </tbody>
     </table>
+
+<script>
+(function() {
+    const COLORS = ['#6aa9ff', '#4ade80', '#fbbf24', '#ef4444', '#a78bfa', '#22d3ee', '#f472b6'];
+    const TICK_COLOR = '#8b93a7';
+    const GRID_COLOR = 'rgba(139, 147, 167, 0.15)';
+    Chart.defaults.color = TICK_COLOR;
+    Chart.defaults.borderColor = GRID_COLOR;
+
+    function donut(elId, labels, values) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        new Chart(el, {
+            type: 'doughnut',
+            data: { labels, datasets: [{ data: values, backgroundColor: COLORS, borderWidth: 0 }] },
+            options: {
+                maintainAspectRatio: false, responsive: true,
+                plugins: { legend: { position: 'right', labels: { color: TICK_COLOR, boxWidth: 14 } } },
+                cutout: '60%'
+            }
+        });
+    }
+    function bar(elId, labels, values, unit, horizontal) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        new Chart(el, {
+            type: 'bar',
+            data: { labels, datasets: [{ data: values, backgroundColor: COLORS, borderRadius: 6 }] },
+            options: {
+                indexAxis: horizontal ? 'y' : 'x',
+                maintainAspectRatio: false, responsive: true,
+                plugins: { legend: { display: false }, tooltip: {
+                    callbacks: { label: (ctx) => ctx.parsed[horizontal ? 'x' : 'y'] + ' ' + unit }
+                }},
+                scales: {
+                    x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } },
+                    y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } }
+                }
+            }
+        });
+    }
+
+    {% if by_operator %}
+    donut('chartOperator',
+        {{ by_operator | map(attribute='key') | list | tojson }},
+        {{ by_operator | map(attribute='samples') | list | tojson }});
+    {% endif %}
+
+    {% if by_network %}
+    donut('chartNetwork',
+        {{ by_network | map(attribute='key') | list | tojson }},
+        {{ by_network | map(attribute='samples') | list | tojson }});
+    {% endif %}
+
+    {% if avg_signal %}
+    bar('chartSignal',
+        {{ avg_signal | map(attribute='key') | list | tojson }},
+        {{ avg_signal | map(attribute='value') | list | tojson }},
+        'dBm', false);
+    {% endif %}
+
+    {% if avg_sinr %}
+    bar('chartSinr',
+        {{ avg_sinr | map(attribute='key') | list | tojson }},
+        {{ avg_sinr | map(attribute='value') | list | tojson }},
+        'dB', false);
+    {% endif %}
+
+    {% if per_device %}
+    bar('chartPerDevice',
+        {{ per_device | map(attribute='username') | list | tojson }},
+        {{ per_device | map(attribute='avg_dbm') | list | tojson }},
+        'dBm', true);
+    {% endif %}
+})();
+</script>
 </body>
 </html>

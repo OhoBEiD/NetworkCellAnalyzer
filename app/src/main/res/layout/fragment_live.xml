@@ -61,9 +61,7 @@
                     android:layout_height="64dp"
                     android:layout_marginStart="12dp"
                     android:background="@drawable/network_circle_bg"
-                    android:clickable="true"
-                    android:contentDescription="@string/header_profile_cd"
-                    android:focusable="true">
+                    android:contentDescription="@string/header_profile_cd">
 
                     <TextView
                         android:id="@+id/networkCircleText"
@@ -395,17 +393,15 @@
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/buttonRefreshNow"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="?selectableItemBackground"
+            android:layout_height="52dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/monitoring_pill_green_bg"
             android:fontFamily="@font/poppins_bold"
-            android:letterSpacing="0.12"
-            android:paddingTop="14dp"
-            android:paddingBottom="6dp"
+            android:letterSpacing="0.1"
             android:stateListAnimator="@null"
-            android:text="UPDATE DATA NOW"
+            android:text="START MONITORING"
             android:textAllCaps="true"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/white"
             android:textSize="14sp" />
     </LinearLayout>
 </LinearLayout>

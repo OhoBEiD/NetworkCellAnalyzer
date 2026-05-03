@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>{{ username }} — Admin</title>
+    <meta http-equiv="refresh" content="15">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0b0d12;
+            --card: #161a22;
+            --border: #232938;
+            --text: #e6e8ee;
+            --muted: #8b93a7;
+            --accent: #6aa9ff;
+            --good: #4ade80;
+            --bad: #ef4444;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+        }
+        body { margin: 0; background: var(--bg); color: var(--text); padding: 32px; }
+        h1 { font-size: 22px; margin: 0 0 4px; }
+        h2 { font-size: 14px; color: var(--muted); margin: 32px 0 12px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 500; }
+        .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+        .breadcrumb { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+        .breadcrumb a { color: var(--accent); text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+        .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+        .stat-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+        .stat-value { font-size: 24px; margin-top: 8px; font-weight: 600; }
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+        .panel-title { color: var(--text); font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+        .chart-wrap { position: relative; height: 240px; }
+        .empty { color: var(--muted); font-size: 12px; padding: 8px 0; text-align: center; }
+        table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 12px; }
+        th { background: #1c2230; color: var(--muted); font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; }
+        tr:last-child td { border-bottom: 0; }
+        .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .pill.online { background: rgba(74, 222, 128, 0.15); color: var(--good); }
+        .pill.offline { background: rgba(239, 68, 68, 0.15); color: var(--bad); }
+        code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+        .net-pill { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; background: rgba(106, 169, 255, 0.15); color: var(--accent); }
+    </style>
+</head>
+<body>
+    <div class="breadcrumb"><a href="/admin">← All users</a></div>
+    <h1>{{ username }}</h1>
+    <div class="sub">User #{{ user_id }} · created {{ created_at }} · {{ generated_at }}</div>
+
+    <div class="grid">
+        <div class="stat">
+            <div class="stat-label">Total samples</div>
+            <div class="stat-value">{{ total_samples }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Devices registered</div>
+            <div class="stat-value">{{ devices|length }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Operators seen</div>
+            <div class="stat-value">{{ by_operator|length }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Network types</div>
+            <div class="stat-value">{{ by_network|length }}</div>
+        </div>
+    </div>
+
+    {% if total_samples > 0 %}
+    <h2>Analytics</h2>
+    <div class="stats-grid">
+        <div class="panel">
+            <div class="panel-title">Connectivity by Operator</div>
+            {% if by_operator %}
+            <div class="chart-wrap"><canvas id="chartOperator"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+        <div class="panel">
+            <div class="panel-title">Connectivity by Network Type</div>
+            {% if by_network %}
+            <div class="chart-wrap"><canvas id="chartNetwork"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+        <div class="panel">
+            <div class="panel-title">Avg Signal by Network Type (dBm)</div>
+            {% if avg_signal %}
+            <div class="chart-wrap"><canvas id="chartSignal"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+        <div class="panel">
+            <div class="panel-title">Avg SINR by Network Type (dB)</div>
+            {% if avg_sinr %}
+            <div class="chart-wrap"><canvas id="chartSinr"></canvas></div>
+            {% else %}<div class="empty">no data</div>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <h2>Devices</h2>
+    <table style="margin-bottom: 24px;">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Android ID</th>
+                <th>MAC</th>
+                <th>IP</th>
+                <th>First seen</th>
+                <th>Last seen</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in devices %}
+            <tr>
+                <td>{{ d.id }}</td>
+                <td><code>{{ d.android_id }}</code></td>
+                <td><code>{{ d.mac }}</code></td>
+                <td><code>{{ d.ip }}</code></td>
+                <td>{{ d.first_seen }}</td>
+                <td>{{ d.last_seen }}</td>
+                <td>
+                    {% if d.online %}<span class="pill online">online</span>
+                    {% else %}<span class="pill offline">offline</span>{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="text-align:center; color: var(--muted); padding: 32px;">No devices yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Recent Samples — last 40</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Time</th>
+                <th>Device</th>
+                <th>Operator</th>
+                <th>Type</th>
+                <th>Signal (dBm)</th>
+                <th>SINR (dB)</th>
+                <th>Band</th>
+                <th>Cell ID</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in recent %}
+            <tr>
+                <td>{{ s.sample_time }}</td>
+                <td>#{{ s.device_id }}</td>
+                <td>{{ s.operator }}</td>
+                <td><span class="net-pill">{{ s.network_type }}</span></td>
+                <td>{{ s.signal_dbm }}</td>
+                <td>{{ s.sinr_db }}</td>
+                <td>{{ s.frequency_band }}</td>
+                <td><code>{{ s.cell_id }}</code></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" style="text-align:center; color: var(--muted); padding: 32px;">No samples yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+<script>
+(function() {
+    const COLORS = ['#6aa9ff', '#4ade80', '#fbbf24', '#ef4444', '#a78bfa', '#22d3ee', '#f472b6'];
+    const TICK_COLOR = '#8b93a7';
+    const GRID_COLOR = 'rgba(139, 147, 167, 0.15)';
+    Chart.defaults.color = TICK_COLOR;
+    Chart.defaults.borderColor = GRID_COLOR;
+
+    function donut(elId, labels, values) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        new Chart(el, {
+            type: 'doughnut',
+            data: { labels, datasets: [{ data: values, backgroundColor: COLORS, borderWidth: 0 }] },
+            options: {
+                maintainAspectRatio: false, responsive: true,
+                plugins: { legend: { position: 'right', labels: { color: TICK_COLOR, boxWidth: 14 } } },
+                cutout: '60%'
+            }
+        });
+    }
+    function bar(elId, labels, values, unit) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        new Chart(el, {
+            type: 'bar',
+            data: { labels, datasets: [{ data: values, backgroundColor: COLORS, borderRadius: 6 }] },
+            options: {
+                maintainAspectRatio: false, responsive: true,
+                plugins: { legend: { display: false }, tooltip: {
+                    callbacks: { label: (ctx) => ctx.parsed.y + ' ' + unit }
+                }},
+                scales: {
+                    x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } },
+                    y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } }
+                }
+            }
+        });
+    }
+
+    {% if by_operator %}donut('chartOperator', {{ by_operator | map(attribute='key') | list | tojson }}, {{ by_operator | map(attribute='samples') | list | tojson }});{% endif %}
+    {% if by_network %}donut('chartNetwork', {{ by_network | map(attribute='key') | list | tojson }}, {{ by_network | map(attribute='samples') | list | tojson }});{% endif %}
+    {% if avg_signal %}bar('chartSignal', {{ avg_signal | map(attribute='key') | list | tojson }}, {{ avg_signal | map(attribute='value') | list | tojson }}, 'dBm');{% endif %}
+    {% if avg_sinr %}bar('chartSinr', {{ avg_sinr | map(attribute='key') | list | tojson }}, {{ avg_sinr | map(attribute='value') | list | tojson }}, 'dB');{% endif %}
+})();
+</script>
+</body>
+</html>

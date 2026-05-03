@@ -6,9 +6,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.LayoutInflater;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.SeekBar;
 
@@ -64,15 +62,13 @@ public class LiveFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         collector = new CellCollector(requireContext());
-        binding.buttonRefreshNow.setOnClickListener(v -> updateLiveView());
-        binding.networkCircle.setOnClickListener(v -> {
+        binding.buttonRefreshNow.setOnClickListener(v -> {
             if (requireActivity() instanceof MainActivity) {
                 ((MainActivity) requireActivity()).toggleMonitoring();
             }
         });
 
         wireIntervalSlider();
-        wireMonitoringThumbToggle();
         syncMonitoringThumb();
     }
 
@@ -152,13 +148,13 @@ public class LiveFragment extends Fragment {
         int colorRes;
         String label;
         if (dbm >= -85) {
-            label = "Excellent"; colorRes = R.color.success;
+            label = "Excellent · ≥ -85 dBm";      colorRes = R.color.success;
         } else if (dbm >= -95) {
-            label = "Good";      colorRes = R.color.success;
+            label = "Good · -95 to -85 dBm";      colorRes = R.color.success;
         } else if (dbm >= -105) {
-            label = "Fair";      colorRes = R.color.warning;
+            label = "Fair · -105 to -95 dBm";     colorRes = R.color.warning;
         } else {
-            label = "Poor";      colorRes = R.color.danger;
+            label = "Poor · < -105 dBm";          colorRes = R.color.danger;
         }
         binding.valueSignalQuality.setText(label);
         binding.valueSignalQuality.setTextColor(color(colorRes));
@@ -168,13 +164,13 @@ public class LiveFragment extends Fragment {
         int colorRes;
         String label;
         if (sinr >= 13) {
-            label = "Excellent"; colorRes = R.color.success;
+            label = "Excellent · ≥ 13 dB";        colorRes = R.color.success;
         } else if (sinr >= 0) {
-            label = "Available"; colorRes = R.color.success;
+            label = "Good · 0 to 13 dB";          colorRes = R.color.success;
         } else if (sinr >= -5) {
-            label = "Marginal";  colorRes = R.color.warning;
+            label = "Marginal · -5 to 0 dB";      colorRes = R.color.warning;
         } else {
-            label = "Poor";      colorRes = R.color.danger;
+            label = "Poor · < -5 dB";             colorRes = R.color.danger;
         }
         binding.valueSinrStatus.setText(label);
         binding.valueSinrStatus.setTextColor(color(colorRes));
@@ -198,20 +194,38 @@ public class LiveFragment extends Fragment {
             bandLabel = raw;
             freq = "";
         }
-        // Prefix with the radio technology so users see e.g. "NR-ARFCN Band 78".
+        // Prefix with the radio technology so users see e.g. "Band 78 · NR-ARFCN".
         String networkType = binding.valueNetworkType.getText() != null
                 ? binding.valueNetworkType.getText().toString()
                 : "";
         String prefix;
         switch (networkType) {
-            case "5G": prefix = "NR-ARFCN ";   break;
-            case "4G": prefix = "LTE-EARFCN "; break;
-            case "3G": prefix = "UARFCN ";     break;
-            case "2G": prefix = "ARFCN ";      break;
-            default:   prefix = "";            break;
+            case "5G": prefix = "NR-ARFCN";   break;
+            case "4G": prefix = "LTE-EARFCN"; break;
+            case "3G": prefix = "UARFCN";     break;
+            case "2G": prefix = "ARFCN";      break;
+            default:   prefix = "";           break;
         }
-        binding.valueBand.setText(prefix + bandLabel);
-        binding.valueBandFreq.setText(freq);
+
+        // Frequency number is the headline; band number is the subtitle.
+        // Pull the digit out of "Band 3" so it leads the subtitle: "3 · LTE-EARFCN".
+        String bandNumber = bandLabel.replaceAll("[^0-9]", "");
+        if (!freq.isEmpty()) {
+            binding.valueBand.setText(freq);
+            String subtitle;
+            if (!bandNumber.isEmpty() && !prefix.isEmpty()) {
+                subtitle = bandNumber + " · " + prefix;
+            } else if (!bandNumber.isEmpty()) {
+                subtitle = "Band " + bandNumber;
+            } else {
+                subtitle = bandLabel;
+                if (!prefix.isEmpty()) subtitle = subtitle + " · " + prefix;
+            }
+            binding.valueBandFreq.setText(subtitle);
+        } else {
+            binding.valueBand.setText(bandLabel);
+            binding.valueBandFreq.setText(prefix);
+        }
     }
 
     private int networkPillColor(String networkType) {
@@ -272,63 +286,15 @@ public class LiveFragment extends Fragment {
         if (binding == null) return;
         boolean active = (requireActivity() instanceof MainActivity)
                 && ((MainActivity) requireActivity()).isMonitoring();
-        int res = active ? R.drawable.seek_thumb_pause : R.drawable.seek_thumb_play;
-        binding.seekInterval.setThumb(
-                androidx.core.content.ContextCompat.getDrawable(requireContext(), res));
-        binding.seekInterval.setSplitTrack(false);
+
+        // Update the dedicated start/stop button text + colour.
+        binding.buttonRefreshNow.setText(active ? "STOP MONITORING" : "START MONITORING");
+        binding.buttonRefreshNow.setBackgroundResource(
+                active ? R.drawable.monitoring_pill_red_bg
+                       : R.drawable.monitoring_pill_green_bg);
 
         // Status dot on the network circle: green when monitoring, muted otherwise.
         int dotColor = color(active ? R.color.success : R.color.text_muted);
         binding.networkCircleStatusDot.getBackground().setTint(dotColor);
-    }
-
-    private void wireMonitoringThumbToggle() {
-        final int touchSlop = ViewConfiguration.get(requireContext()).getScaledTouchSlop();
-        final float[] downXY = {0f, 0f};
-        final long[] downAt = {0L};
-        final boolean[] dragged = {false};
-
-        binding.seekInterval.setOnTouchListener((v, ev) -> {
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    downXY[0] = ev.getX();
-                    downXY[1] = ev.getY();
-                    downAt[0] = System.currentTimeMillis();
-                    dragged[0] = false;
-                    return false; // let SeekBar handle press too
-                case MotionEvent.ACTION_MOVE:
-                    if (!dragged[0]
-                            && (Math.abs(ev.getX() - downXY[0]) > touchSlop
-                                || Math.abs(ev.getY() - downXY[1]) > touchSlop)) {
-                        dragged[0] = true;
-                    }
-                    return false;
-                case MotionEvent.ACTION_UP:
-                    if (!dragged[0] && (System.currentTimeMillis() - downAt[0]) < 250L) {
-                        // Tap on the thumb area — treat as monitoring toggle.
-                        if (isTouchOnThumb(ev.getX())) {
-                            if (requireActivity() instanceof MainActivity) {
-                                ((MainActivity) requireActivity()).toggleMonitoring();
-                                syncMonitoringThumb();
-                            }
-                            v.performClick();
-                            return true; // consume so SeekBar doesn't seek to the tap
-                        }
-                    }
-                    return false;
-            }
-            return false;
-        });
-    }
-
-    private boolean isTouchOnThumb(float x) {
-        SeekBar sb = binding.seekInterval;
-        int trackWidth = sb.getWidth() - sb.getPaddingLeft() - sb.getPaddingRight();
-        if (trackWidth <= 0 || sb.getMax() == 0) return true;
-        float thumbX = sb.getPaddingLeft()
-                + (trackWidth * ((float) sb.getProgress() / (float) sb.getMax()));
-        // Allow generous tap target around the 28dp thumb (~24dp radius).
-        float radiusPx = 24f * getResources().getDisplayMetrics().density;
-        return Math.abs(x - thumbX) <= radiusPx;
     }
 }

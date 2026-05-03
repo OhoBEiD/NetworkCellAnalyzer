@@ -346,7 +346,7 @@ def admin_page():
     devices = (
         db.session.query(Device, User.username)
         .join(User, User.id == Device.user_id)
-        .order_by(Device.last_seen.desc().nullslast())
+        .order_by(Device.last_seen.is_(None), Device.last_seen.desc())
         .all()
     )
     rows = []
@@ -368,12 +368,172 @@ def admin_page():
             }
         )
     total_samples = db.session.query(func.count(CellSample.id)).scalar() or 0
+
+    # Fleet-wide analytics — admin view only
+    window_start = datetime.utcnow() - timedelta(days=7)
+
+    op_rows = (
+        db.session.query(CellSample.operator, func.count(CellSample.id))
+        .filter(CellSample.received_at >= window_start)
+        .group_by(CellSample.operator)
+        .all()
+    )
+    nt_rows = (
+        db.session.query(CellSample.network_type, func.count(CellSample.id))
+        .filter(CellSample.received_at >= window_start)
+        .group_by(CellSample.network_type)
+        .all()
+    )
+    sig_rows = (
+        db.session.query(CellSample.network_type, func.avg(CellSample.signal_dbm))
+        .filter(CellSample.received_at >= window_start, CellSample.signal_dbm.isnot(None))
+        .group_by(CellSample.network_type)
+        .all()
+    )
+    sinr_rows = (
+        db.session.query(CellSample.network_type, func.avg(CellSample.sinr_db))
+        .filter(CellSample.received_at >= window_start, CellSample.sinr_db.isnot(None))
+        .group_by(CellSample.network_type)
+        .all()
+    )
+    dev_rows = (
+        db.session.query(User.username, Device.id, func.avg(CellSample.signal_dbm), func.count(CellSample.id))
+        .join(CellSample, CellSample.device_id == Device.id)
+        .join(User, User.id == Device.user_id)
+        .filter(CellSample.received_at >= window_start, CellSample.signal_dbm.isnot(None))
+        .group_by(User.username, Device.id)
+        .order_by(func.avg(CellSample.signal_dbm).desc())
+        .all()
+    )
+
+    def _percent(rows):
+        total = sum(r[1] for r in rows) or 1
+        return [
+            {"key": r[0] or "Unknown", "samples": int(r[1]), "percent": round(r[1] * 100.0 / total, 1)}
+            for r in rows
+        ]
+
+    by_operator = _percent(op_rows)
+    by_network = _percent(nt_rows)
+    avg_signal = [{"key": r[0] or "Unknown", "value": round(float(r[1]), 1)} for r in sig_rows]
+    avg_sinr = [{"key": r[0] or "Unknown", "value": round(float(r[1]), 1)} for r in sinr_rows]
+    per_device = [
+        {"username": r[0], "device_id": r[1], "avg_dbm": round(float(r[2]), 1), "samples": int(r[3])}
+        for r in dev_rows
+    ]
+
     return render_template(
         "admin.html",
         devices=rows,
         online_count=online,
         total_devices=len(rows),
         total_samples=total_samples,
+        by_operator=by_operator,
+        by_network=by_network,
+        avg_signal=avg_signal,
+        avg_sinr=avg_sinr,
+        per_device=per_device,
+        generated_at=datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
+    )
+
+
+@app.get("/admin/user/<username>")
+def admin_user_page(username):
+    user = User.query.filter_by(username=username).first()
+    if not user:
+        return ("user not found", 404)
+
+    cutoff = datetime.utcnow() - timedelta(seconds=30)
+    devices = (
+        Device.query.filter_by(user_id=user.id)
+        .order_by(Device.last_seen.is_(None), Device.last_seen.desc())
+        .all()
+    )
+    device_rows = []
+    for d in devices:
+        is_online = d.last_seen is not None and d.last_seen >= cutoff
+        device_rows.append({
+            "id": d.id,
+            "android_id": d.android_id,
+            "mac": d.mac_address or "—",
+            "ip": d.last_ip or "—",
+            "first_seen": d.first_seen.strftime("%Y-%m-%d %H:%M:%S") if d.first_seen else "—",
+            "last_seen": d.last_seen.strftime("%Y-%m-%d %H:%M:%S") if d.last_seen else "never",
+            "online": is_online,
+        })
+
+    device_ids = [d.id for d in devices]
+    if not device_ids:
+        return render_template(
+            "admin_user.html", username=username, user_id=user.id,
+            devices=device_rows, total_samples=0,
+            by_operator=[], by_network=[], avg_signal=[], avg_sinr=[],
+            recent=[], created_at=user.created_at.strftime("%Y-%m-%d %H:%M:%S") if user.created_at else "—",
+            generated_at=datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
+        )
+
+    total_samples = db.session.query(func.count(CellSample.id))\
+        .filter(CellSample.device_id.in_(device_ids)).scalar() or 0
+
+    op_rows = (
+        db.session.query(CellSample.operator, func.count(CellSample.id))
+        .filter(CellSample.device_id.in_(device_ids))
+        .group_by(CellSample.operator).all()
+    )
+    nt_rows = (
+        db.session.query(CellSample.network_type, func.count(CellSample.id))
+        .filter(CellSample.device_id.in_(device_ids))
+        .group_by(CellSample.network_type).all()
+    )
+    sig_rows = (
+        db.session.query(CellSample.network_type, func.avg(CellSample.signal_dbm))
+        .filter(CellSample.device_id.in_(device_ids), CellSample.signal_dbm.isnot(None))
+        .group_by(CellSample.network_type).all()
+    )
+    sinr_rows = (
+        db.session.query(CellSample.network_type, func.avg(CellSample.sinr_db))
+        .filter(CellSample.device_id.in_(device_ids), CellSample.sinr_db.isnot(None))
+        .group_by(CellSample.network_type).all()
+    )
+
+    def _percent(rows):
+        total = sum(r[1] for r in rows) or 1
+        return [
+            {"key": r[0] or "Unknown", "samples": int(r[1]), "percent": round(r[1] * 100.0 / total, 1)}
+            for r in rows
+        ]
+
+    recent_rows = (
+        db.session.query(CellSample, Device)
+        .join(Device, Device.id == CellSample.device_id)
+        .filter(CellSample.device_id.in_(device_ids))
+        .order_by(CellSample.sample_time.desc())
+        .limit(40).all()
+    )
+    recent = [
+        {
+            "sample_time": s.sample_time.strftime("%Y-%m-%d %H:%M:%S"),
+            "device_id": dev.id,
+            "operator": s.operator or "—",
+            "network_type": s.network_type or "—",
+            "signal_dbm": s.signal_dbm if s.signal_dbm is not None else "—",
+            "sinr_db": s.sinr_db if s.sinr_db is not None else "—",
+            "frequency_band": s.frequency_band or "—",
+            "cell_id": s.cell_id or "—",
+        }
+        for (s, dev) in recent_rows
+    ]
+
+    return render_template(
+        "admin_user.html",
+        username=username, user_id=user.id, devices=device_rows,
+        total_samples=total_samples,
+        by_operator=_percent(op_rows),
+        by_network=_percent(nt_rows),
+        avg_signal=[{"key": r[0] or "Unknown", "value": round(float(r[1]), 1)} for r in sig_rows],
+        avg_sinr=[{"key": r[0] or "Unknown", "value": round(float(r[1]), 1)} for r in sinr_rows],
+        recent=recent,
+        created_at=user.created_at.strftime("%Y-%m-%d %H:%M:%S") if user.created_at else "—",
         generated_at=datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
     )
 

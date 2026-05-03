@@ -69,16 +69,19 @@ public class StatsFragment extends Fragment {
         setSectionTitle(binding.sectionConnOperator.getRoot(), "Connectivity by Operator");
         setSectionTitle(binding.sectionConnNetwork.getRoot(), "Network Type Breakdown");
         setSectionTitle(binding.sectionAvgSignalSinr.getRoot(), "Avg Signal & SINR per Network Type");
-        setSectionTitle(binding.sectionAvgSignalDevice.getRoot(), "Avg Signal Power per Device");
+
+        // Per-user privacy: regular users see only their own samples. Fleet-wide
+        // analytics (scope=all, per-device comparison) live on /admin instead.
+        binding.chipScopeMine.setVisibility(View.GONE);
+        binding.chipScopeAll.setVisibility(View.GONE);
+        binding.sectionAvgSignalDevice.getRoot().setVisibility(View.GONE);
+        scope = "mine";
 
         binding.buttonStartDate.setOnClickListener(v -> pickDate(startCal, this::refreshDateLabels));
         binding.buttonEndDate.setOnClickListener(v -> pickDate(endCal, this::refreshDateLabels));
-        binding.chipScopeMine.setOnClickListener(v -> setScope("mine"));
-        binding.chipScopeAll.setOnClickListener(v -> setScope("all"));
         binding.buttonFetch.setOnClickListener(v -> reload());
 
         refreshDateLabels();
-        setScope(scope);
         reload();
     }
 

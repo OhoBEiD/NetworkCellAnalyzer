@@ -59,12 +59,15 @@ public class HistoryFragment extends Fragment {
 
         binding.buttonStartDate.setOnClickListener(v -> pickDate(startCal, () -> { refreshDateLabels(); reload(); }));
         binding.buttonEndDate.setOnClickListener(v -> pickDate(endCal, () -> { refreshDateLabels(); reload(); }));
-        binding.chipScopeMine.setOnClickListener(v -> { setScope("mine"); reload(); });
-        binding.chipScopeAll.setOnClickListener(v -> { setScope("all"); reload(); });
         binding.buttonRefresh.setOnClickListener(v -> reload());
 
+        // Per-user privacy: regular users see only their own samples. Fleet history
+        // is admin-only via the /admin dashboard.
+        binding.chipScopeMine.setVisibility(View.GONE);
+        binding.chipScopeAll.setVisibility(View.GONE);
+        scope = "mine";
+
         refreshDateLabels();
-        setScope(scope);
         reload();
     }
 
