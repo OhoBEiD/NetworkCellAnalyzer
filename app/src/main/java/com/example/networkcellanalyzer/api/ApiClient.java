@@ -23,7 +23,7 @@ public final class ApiClient {
      * The HTTPS Railway URL works without any cleartext-traffic exception.
      * The two HTTP options are already whitelisted in res/xml/network_security_config.xml.
      */
-    public static final String BASE_URL = "https://9b99-185-187-94-46.ngrok-free.app/";
+    public static final String BASE_URL = "https://networkcellanalyzer-production.up.railway.app/";
 
     private static volatile ApiService service;
 
@@ -46,8 +46,7 @@ public final class ApiClient {
 
         Interceptor authInterceptor = chain -> {
             Request original = chain.request();
-            Request.Builder builder = original.newBuilder()
-                    .header("ngrok-skip-browser-warning", "true");
+            Request.Builder builder = original.newBuilder();
             String token = tokens.getToken();
             if (token != null) {
                 builder.header("Authorization", "Bearer " + token);
